@@ -1,4 +1,11 @@
+const API='https://gentle-dew-25ccipscope.huangweikang321.workers.dev/';
 function normA(j){
+  if(j.is_vpn===undefined){
+    const m=String(j.asn||'').match(/^(AS\d+)\s*(.*)$/);
+    return {src:'ipapi.is',full:false,ip:j.ip,cc:'',country:j.country,region:j.region,city:j.city,lat:j.lat,lon:j.lon,tz:j.timezone,
+      asn:m?m[1]:'',asnOrg:m?m[2]:'',asnCc:'',org:typeof j.company==='string'?j.company:'',ctype:'',net:'',vpnSvc:'',dcName:'',abuse:0,
+      f:{vpn:false,proxy:false,tor:false,dc:false,abuser:false,mobile:false,crawler:false}};
+  }
   const l=j.location||{},a=j.asn||{},c=j.company||{},v=j.vpn||{},dc=j.datacenter||{};
   return {src:'ipapi.is',full:true,ip:j.ip,bogon:!!j.is_bogon,cc:(l.country_code||'').toUpperCase(),country:l.country,region:l.state,city:l.city,
     lat:l.latitude,lon:l.longitude,tz:l.timezone,asn:a.asn,asnOrg:a.org||a.descr,asnCc:(a.country||'').toUpperCase(),org:c.name,ctype:c.type||a.type,
@@ -23,23 +30,33 @@ function normP(j,ip){
 }
 const okr=r=>r.status==='fulfilled'&&r.value;
 async function lookup(ip){
-  if(!ip){
-    try{ip=(await fj('https://api.ipify.org?format=json',{},5000)).ip}
-    catch(e){try{ip=(await fj('https://ipwho.is/',{},5000)).ip}catch(e2){}}
+  const names=['ipapi.is','proxycheck.io','ipwho.is'];
+  let rs=null;
+  if(API){
+    try{
+      const j=await fj(API+'?ip='+encodeURIComponent(ip||''),{},12000);
+      if(j&&j.ip){ip=j.ip;rs=[j.a,j.p,j.w].map(v=>v?{status:'fulfilled',value:v}:{status:'rejected',reason:new Error('中转站未取得数据')})}
+    }catch(e){}
   }
-  const q=ip?encodeURIComponent(ip):'',names=['ipapi.is','proxycheck.io','ipwho.is'];
-  const rs=await Promise.allSettled([
-    fj('https://api.ipapi.is/'+(q?'?q='+q:'')),
-    ip?fj('https://proxycheck.io/v2/'+q+'?vpn=1&asn=1&risk=1'):Promise.reject(new Error('no ip')),
-    fj('https://ipwho.is/'+q)]);
+  if(!rs){
+    if(!ip){
+      try{ip=(await fj('https://api.ipify.org?format=json',{},5000)).ip}
+      catch(e){try{ip=(await fj('https://ipwho.is/',{},5000)).ip}catch(e2){}}
+    }
+    const q=ip?encodeURIComponent(ip):'';
+    rs=await Promise.allSettled([
+      fj('https://api.ipapi.is/'+(q?'?q='+q:'')),
+      ip?fj('https://proxycheck.io/v2/'+q+'?vpn=1&asn=1&risk=1'):Promise.reject(new Error('no ip')),
+      fj('https://ipwho.is/'+q)]);
+  }
   const A=okr(rs[0])&&rs[0].value.ip&&!rs[0].value.error?normA(rs[0].value):null;
   const P=okr(rs[1])?normP(rs[1].value,ip):null;
   const W=okr(rs[2])&&rs[2].value.success!==false&&rs[2].value.ip?normW(rs[2].value):null;
-  const got=[A,P,W],base=A||W||P;
+  const got=[A,P,W],base=(A&&A.full&&A)||(P&&W&&W)||A||W||P;
   if(!base)throw new Error('三个数据源都查询失败，可能触发了频率限制或被网络拦截，请稍后重试');
   const d=Object.assign({ip:ip,asnCc:'',ctype:'',net:'',vpnSvc:'',dcName:'',abuse:0},base);
   d.f=Object.assign({vpn:false,proxy:false,tor:false,dc:false,abuser:false,mobile:false,crawler:false},base.f);
-  d.full=!!(A||P||(W&&W.full));
+  d.full=!!((A&&A.full)||P||(W&&W.full));
   [P,W].forEach(x=>{if(x&&x!==base)['cc','country','region','city','lat','lon','tz','asn','asnOrg','org'].forEach(k=>{if(d[k]==null||d[k]==='')d[k]=x[k]})});
   [P,W].forEach(x=>{if(x&&x!==base)for(const k in x.f)d.f[k]=d.f[k]||x.f[k]});
   if(P){d.pr=P.risk;d.ptype=P.ptype}
