@@ -6,10 +6,10 @@ function normA(j){
     f:{vpn:!!j.is_vpn,proxy:!!j.is_proxy,tor:!!j.is_tor,dc:!!j.is_datacenter,abuser:!!j.is_abuser,mobile:!!j.is_mobile,crawler:!!j.is_crawler}};
 }
 function normW(j){
-  const c=j.connection||{};
-  return {src:'ipwho.is（无 VPN 数据）',full:false,ip:j.ip,cc:(j.country_code||'').toUpperCase(),country:j.country,region:j.region,city:j.city,lat:j.latitude,lon:j.longitude,
+  const c=j.connection||{},s=j.security;
+  return {src:'ipwho.is',full:!!s,ip:j.ip,cc:(j.country_code||'').toUpperCase(),country:j.country,region:j.region,city:j.city,lat:j.latitude,lon:j.longitude,
     tz:(j.timezone||{}).id,asn:c.asn?'AS'+c.asn:'',asnOrg:c.org,asnCc:'',org:c.isp,ctype:'',net:'',vpnSvc:'',dcName:'',abuse:0,
-    f:{vpn:false,proxy:false,tor:false,dc:false,abuser:false,mobile:false,crawler:false}};
+    f:{vpn:!!(s&&s.vpn),proxy:!!(s&&s.proxy),tor:!!(s&&s.tor),dc:!!(s&&s.hosting),abuser:false,mobile:!!(s&&s.mobile),crawler:false}};
 }
 const BAD=new Set(['CN','HK','MO','RU','BY','IR','KP','SY','CU','VE']);
 const HOST=/amazon|aws|google|microsoft|azure|digitalocean|ovh|hetzner|linode|akamai|vultr|choopa|oracle|alibaba|aliyun|tencent|cloudflare|leaseweb|contabo|m247|datacamp|hosting|datacenter|data center|cloud|server|vps|colo/i;
@@ -39,9 +39,10 @@ async function lookup(ip){
   if(!base)throw new Error('三个数据源都查询失败，可能触发了频率限制或被网络拦截，请稍后重试');
   const d=Object.assign({ip:ip,asnCc:'',ctype:'',net:'',vpnSvc:'',dcName:'',abuse:0},base);
   d.f=Object.assign({vpn:false,proxy:false,tor:false,dc:false,abuser:false,mobile:false,crawler:false},base.f);
-  d.full=!!(A||P);
+  d.full=!!(A||P||(W&&W.full));
   [P,W].forEach(x=>{if(x&&x!==base)['cc','country','region','city','lat','lon','tz','asn','asnOrg','org'].forEach(k=>{if(d[k]==null||d[k]==='')d[k]=x[k]})});
-  if(P){for(const k in P.f)d.f[k]=d.f[k]||P.f[k];d.pr=P.risk;d.ptype=P.ptype}
+  [P,W].forEach(x=>{if(x&&x!==base)for(const k in x.f)d.f[k]=d.f[k]||x.f[k]});
+  if(P){d.pr=P.risk;d.ptype=P.ptype}
   const nm=(d.org||'')+' '+(d.asnOrg||''),pt=d.ptype||'';
   if(!d.ctype){
     if(/residential/.test(pt))d.ctype='isp';
@@ -49,7 +50,8 @@ async function lookup(ip){
     else if(d.f.dc||HOST.test(nm)){d.ctype='hosting';d.f.dc=true;d.guess=true}
     else if(ISPW.test(nm)){d.ctype='isp';d.guess=true}
   }
-  d.srcs=names.map((n,i)=>got[i]?n:n+'（失败）').join('　');
+  const why=r=>{const m=String((r.reason&&r.reason.message)||(r.value&&(r.value.error||r.value.message))||'无效数据');return /abort/i.test(m)?'超时':/fetch|network|load failed/i.test(m)?'被拦截或跨域':m};
+  d.srcs=names.map((n,i)=>got[i]?n:n+'（失败：'+why(rs[i])+'）').join('　');
   const ccs=got.filter(x=>x&&x.cc).map(x=>x.cc);
   d.check=ccs.length>1?(new Set(ccs).size===1?'各数据源国家一致':'国家不一致：'+got.map((x,i)=>x&&x.cc?names[i]+'='+x.cc:'').filter(Boolean).join('，')):'';
   return d;
