@@ -6,7 +6,7 @@ function card(d){
   if(d.full){bd.push(f.vpn?B('VPN'+(d.vpnSvc?' · '+d.vpnSvc:''),'bad'):B('未检出 VPN','ok'));bd.push(f.proxy?B('代理 Proxy','bad'):B('未检出代理','ok'))}
   else bd.push(B('无 VPN / 代理数据'));
   if(f.tor)bd.push(B('Tor 出口','bad'));
-  if(f.dc)bd.push(B('数据中心'+(d.dcName?' · '+d.dcName:''),'warn'));
+  if(f.dc&&d.dcName)bd.push(B('数据中心 · '+d.dcName,'warn'));
   if(f.abuser)bd.push(B('滥用记录','bad'));
   if(f.crawler)bd.push(B('爬虫','warn'));
   if(native)bd.push(B(native,native==='原生 IP'?'ok':'warn'));
