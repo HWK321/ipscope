@@ -15,7 +15,7 @@ function card(d){
   if(!d.full)v='备用数据源仅提供归属地，无法判断 VPN / 代理。';
   else if(f.vpn||f.proxy||f.tor)v='该 IP 被识别为 '+[f.vpn&&'VPN'+(d.vpnSvc?'（'+d.vpnSvc+'）':''),f.proxy&&'代理',f.tor&&'Tor 出口'].filter(Boolean).join(' / ')+'，所属网络：'+(d.org||d.asnOrg||'未知')+'。';
   else if(f.dc)v='未被标记为 VPN，但属于机房网络（'+(d.org||d.asnOrg||'未知')+'），可能是自建代理或云服务器出口。';
-  else v='未发现 VPN / 代理特征，更像普通用户网络。';
+  else v='未发现 VPN / 代理特征，类型：'+typeOf(d)+'。';
   const loc=[(d.cc&&cn(d.cc))||d.country,d.region,d.city].filter(Boolean).join(' · ');
   const K=(k,x)=>x?'<div><small>'+k+'</small><b>'+esc(x)+'</b></div>':'';
   const map=(d.lat!=null&&d.lon!=null)?'<iframe loading="lazy" title="地图" src="https://www.openstreetmap.org/export/embed.html?bbox='+(d.lon-.2)+','+(d.lat-.12)+','+(+d.lon+.2)+','+(+d.lat+.12)+'&amp;marker='+d.lat+','+d.lon+'"></iframe>':'';
@@ -26,15 +26,16 @@ function card(d){
     '<div class="badges">'+bd.join('')+'</div>'+
     '<div class="risk"><span>风控值'+(d.full?'':'（推测）')+'</span><div class="bar"><i style="width:'+s+'%;background:'+lv[1]+'"></i></div><b style="color:'+lv[1]+'">'+s+' · '+lv[0]+'</b></div>'+
     '<div class="grid">'+K('ASN',d.asn)+K('ASN 所有者',d.asnOrg)+K('企业',d.org)+K('网段',d.net)+K('IP 类型',typeOf(d)+(native?' · '+native:''))+K('时区',d.tz?d.tz+(localTime(d.tz)?'（当地 '+localTime(d.tz)+'）':''):'')+
-      K('坐标',d.lat!=null?d.lat+', '+d.lon:'')+K('数据源',d.srcs)+K('多源校验',d.check)+'</div>'+
+      K('坐标',d.lat!=null?d.lat+', '+d.lon:'')+K('数据源',d.srcs)+K('多源校验',d.check)+K('查询时间',d.at)+'</div>'+
     '<div class="sec"><h4>大模型检测（参考）</h4><div class="grid">'+ai(d).map(x=>'<div><small>'+x[0]+'</small><b class="t-'+x[2]+'">'+esc(x[1])+'</b></div>').join('')+'</div></div>'+
     '<div class="sec"><h4>共享度估计</h4><div class="grid"><div><small>共享程度</small><b class="t-'+sh[2]+'">'+esc(sh[0])+'</b></div><div><small>依据</small><b>'+esc(sh[1])+'</b></div></div></div>'+
     '<div class="sec"><h4>适用场景</h4><div class="grid">'+scenes(d).map(x=>'<div><small>'+esc(x[0])+'</small><b class="t-'+(x[1]==='✓'?'ok':x[1]==='✗'?'bad':'warn')+'">'+x[1]+' '+esc(x[2])+'</b></div>').join('')+'</div></div>'+
     '<div class="verdict">'+esc(v)+'</div>'+map+'</div>';
 }
-let busy=0;
+let busy=0,lastSelf=false;
 async function run(targets,self){
   const my=++busy,out=$('#out');
+  lastSelf=!!self;
   out.innerHTML='<div class="card load">查询中…</div>';
   const parts=[];
   const show=()=>{if(my===busy)out.innerHTML=parts.join('')};
@@ -64,6 +65,7 @@ document.addEventListener('click',e=>{
   if(c){try{navigator.clipboard.writeText(c.dataset.copy);c.textContent='已复制'}catch(x){}}
   if(h){$('#q').value=h.dataset.q;go()}
 });
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&lastSelf)run([],true)});
 drawHist();
 const init=decodeURIComponent((location.hash||'').slice(1));
 if(init){$('#q').value=init;go()}else run([],true);
