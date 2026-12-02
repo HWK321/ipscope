@@ -25,7 +25,7 @@ function normP(j,ip){
   const r=j&&j[ip];if(!r||typeof r!=='object')return null;
   const t=String(r.type||'').toLowerCase(),px=r.proxy==='yes';
   return {ip:ip,cc:(r.isocode||'').toUpperCase(),country:r.country,region:r.region,city:r.city,lat:r.latitude,lon:r.longitude,tz:r.timezone,
-    asn:r.asn,asnOrg:r.provider,org:r.organisation||r.provider,risk:+r.risk||0,ptype:t,
+        asn:r.asn,asnOrg:r.provider,org:r.provider||r.organisation,risk:+r.risk||0,ptype:t,
     f:{vpn:px&&/vpn/.test(t),proxy:px&&!/vpn|tor/.test(t),tor:/tor/.test(t),dc:/hosting/.test(t),mobile:/wireless/.test(t)}};
 }
 function normG(j){
