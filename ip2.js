@@ -38,14 +38,15 @@ async function lookup(ip){
   let rs=null;
   if(API){
     try{
-      const j=await fj(API+'?ip='+encodeURIComponent(ip||''),{},12000);
+      const self=!ip;
+      const j=await fj(API+'?ip='+encodeURIComponent(ip||'')+(self?'&t='+Date.now():''),self?{cache:'no-store'}:{},12000);
       if(j&&j.ip){ip=j.ip;rs=[j.a,j.p,j.w,j.g].map(v=>v?{status:'fulfilled',value:v}:{status:'rejected',reason:new Error('中转站未取得数据')})}
     }catch(e){}
   }
   if(!rs){
     if(!ip){
-      try{ip=(await fj('https://api.ipify.org?format=json',{},5000)).ip}
-      catch(e){try{ip=(await fj('https://ipwho.is/',{},5000)).ip}catch(e2){}}
+      try{ip=(await fj('https://api.ipify.org?format=json',{cache:'no-store'},5000)).ip}
+      catch(e){try{ip=(await fj('https://ipwho.is/',{cache:'no-store'},5000)).ip}catch(e2){}}
     }
     const q=ip?encodeURIComponent(ip):'';
     rs=await Promise.allSettled([
@@ -78,5 +79,6 @@ async function lookup(ip){
   d.srcs=names.filter((n,i)=>got[i]).join(' + ')+(d.full||!bad.length?'':'　'+bad.join('　'));
   const ccs=got.filter(x=>x&&x.cc).map(x=>x.cc);
   d.check=ccs.length>1?(new Set(ccs).size===1?'各数据源国家一致':'国家不一致：'+got.map((x,i)=>x&&x.cc?names[i]+'='+x.cc:'').filter(Boolean).join('，')):'';
+  d.at=new Date().toLocaleTimeString('zh-CN',{hour12:false});
   return d;
 }
