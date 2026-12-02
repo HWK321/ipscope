@@ -28,14 +28,18 @@ function normP(j,ip){
     asn:r.asn,asnOrg:r.provider,org:r.organisation||r.provider,risk:+r.risk||0,ptype:t,
     f:{vpn:px&&/vpn/.test(t),proxy:px&&!/vpn|tor/.test(t),tor:/tor/.test(t),dc:/hosting/.test(t),mobile:/wireless/.test(t)}};
 }
+function normG(j){
+  const n=j&&j.network,a=n&&n.autonomous_system;if(!a)return null;
+  return {asn:a.asn?'AS'+a.asn:'',asnOrg:a.organization||a.name,asnCc:/^[A-Za-z]{2}$/.test(String(a.country||''))?a.country.toUpperCase():'',net:n.cidr||'',f:{}};
+}
 const okr=r=>r.status==='fulfilled'&&r.value;
 async function lookup(ip){
-  const names=['ipapi.is','proxycheck.io','ipwho.is'];
+  const names=['ipapi.is','proxycheck.io','ipwho.is','ip.guide'];
   let rs=null;
   if(API){
     try{
       const j=await fj(API+'?ip='+encodeURIComponent(ip||''),{},12000);
-      if(j&&j.ip){ip=j.ip;rs=[j.a,j.p,j.w].map(v=>v?{status:'fulfilled',value:v}:{status:'rejected',reason:new Error('中转站未取得数据')})}
+      if(j&&j.ip){ip=j.ip;rs=[j.a,j.p,j.w,j.g].map(v=>v?{status:'fulfilled',value:v}:{status:'rejected',reason:new Error('中转站未取得数据')})}
     }catch(e){}
   }
   if(!rs){
@@ -47,18 +51,20 @@ async function lookup(ip){
     rs=await Promise.allSettled([
       fj('https://api.ipapi.is/'+(q?'?q='+q:'')),
       ip?fj('https://proxycheck.io/v2/'+q+'?vpn=1&asn=1&risk=1'):Promise.reject(new Error('no ip')),
-      fj('https://ipwho.is/'+q)]);
+      fj('https://ipwho.is/'+q),
+      fj('https://ip.guide/'+q)]);
   }
   const A=okr(rs[0])&&rs[0].value.ip&&!rs[0].value.error?normA(rs[0].value):null;
   const P=okr(rs[1])?normP(rs[1].value,ip):null;
   const W=okr(rs[2])&&rs[2].value.success!==false&&rs[2].value.ip?normW(rs[2].value):null;
-  const got=[A,P,W],base=(A&&A.full&&A)||(P&&W&&W)||A||W||P;
+  const G=okr(rs[3])?normG(rs[3].value):null;
+  const got=[A,P,W,G],base=(A&&A.full&&A)||(P&&W&&W)||A||W||P;
   if(!base)throw new Error('三个数据源都查询失败，可能触发了频率限制或被网络拦截，请稍后重试');
   const d=Object.assign({ip:ip,asnCc:'',ctype:'',net:'',vpnSvc:'',dcName:'',abuse:0},base);
   d.f=Object.assign({vpn:false,proxy:false,tor:false,dc:false,abuser:false,mobile:false,crawler:false},base.f);
   d.full=!!((A&&A.full)||P||(W&&W.full));
-  [P,W].forEach(x=>{if(x&&x!==base)['cc','country','region','city','lat','lon','tz','asn','asnOrg','org'].forEach(k=>{if(d[k]==null||d[k]==='')d[k]=x[k]})});
-  [P,W].forEach(x=>{if(x&&x!==base)for(const k in x.f)d.f[k]=d.f[k]||x.f[k]});
+  [P,W,G].forEach(x=>{if(x&&x!==base)['cc','country','region','city','lat','lon','tz','asn','asnOrg','org','asnCc','net'].forEach(k=>{if(d[k]==null||d[k]==='')d[k]=x[k]})});
+  [P,W,G].forEach(x=>{if(x&&x!==base)for(const k in x.f)d.f[k]=d.f[k]||x.f[k]});
   if(P){d.pr=P.risk;d.ptype=P.ptype}
   const nm=(d.org||'')+' '+(d.asnOrg||''),pt=d.ptype||'';
   if(!d.ctype){
@@ -68,7 +74,8 @@ async function lookup(ip){
     else if(ISPW.test(nm)){d.ctype='isp';d.guess=true}
   }
   const why=r=>{const m=String((r.reason&&r.reason.message)||(r.value&&(r.value.error||r.value.message))||'无效数据');return /abort/i.test(m)?'超时':/fetch|network|load failed/i.test(m)?'被拦截或跨域':m};
-  d.srcs=names.map((n,i)=>got[i]?n:n+'（失败：'+why(rs[i])+'）').join('　');
+  const bad=names.map((n,i)=>got[i]?'':n+'（失败：'+why(rs[i])+'）').filter(Boolean);
+  d.srcs=names.filter((n,i)=>got[i]).join(' + ')+(d.full||!bad.length?'':'　'+bad.join('　'));
   const ccs=got.filter(x=>x&&x.cc).map(x=>x.cc);
   d.check=ccs.length>1?(new Set(ccs).size===1?'各数据源国家一致':'国家不一致：'+got.map((x,i)=>x&&x.cc?names[i]+'='+x.cc:'').filter(Boolean).join('，')):'';
   return d;
