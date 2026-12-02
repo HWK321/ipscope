@@ -30,6 +30,7 @@ function share(d){
   if(f.mobile)return ['较高','移动网络，运营商 CGNAT 常让多个用户共用一个 IP','warn'];
   if(f.dc)return ['中等','机房 IP：可能是独享服务器，也可能是多人共用的代理','warn'];
   if(d.ctype==='isp')return ['低','家庭宽带，通常单户使用（个别运营商会共用 IP）','ok'];
+  if(['business','education','government'].includes(String(d.ctype).toLowerCase()))return ['中等','企业 / 机构网络：同一出口通常被多人共用，数量因规模而异','warn'];
   return ['未知','缺少足够特征','']; 
 }
 function scenes(d){
