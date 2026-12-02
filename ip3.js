@@ -1,4 +1,4 @@
-function card(d){
+function card(d,dom){
   const s=score(d),f=d.f,lv=s<20?['低','var(--ok)']:s<50?['中','var(--warn)']:['高','var(--bad)'];
   const sh=share(d);const native=d.cc&&d.asnCc?(d.cc===d.asnCc?'原生 IP':'广播 IP'):'';
   const B=(t,c)=>'<span class="b '+(c||'')+'">'+esc(t)+'</span>';
@@ -16,6 +16,7 @@ function card(d){
   else if(f.vpn||f.proxy||f.tor)v='该 IP 被识别为 '+[f.vpn&&'VPN'+(d.vpnSvc?'（'+d.vpnSvc+'）':''),f.proxy&&'代理',f.tor&&'Tor 出口'].filter(Boolean).join(' / ')+'，所属网络：'+(d.org||d.asnOrg||'未知')+'。';
   else if(f.dc)v='未被标记为 VPN，但属于机房网络（'+(d.org||d.asnOrg||'未知')+'），可能是自建代理或云服务器出口。';
   else v='未发现 VPN / 代理特征，类型：'+typeOf(d)+'。';
+  if(dom)v+=' 提示：这是域名解析出的网站服务器 IP，VPN / 共享度判断主要针对用户上网出口，对服务器仅供参考。';
   const loc=[(d.cc&&cn(d.cc))||d.country,d.region,d.city].filter(Boolean).join(' · ');
   const K=(k,x)=>x?'<div><small>'+k+'</small><b>'+esc(x)+'</b></div>':'';
   const map=(d.lat!=null&&d.lon!=null)?'<iframe loading="lazy" title="地图" src="https://www.openstreetmap.org/export/embed.html?bbox='+(d.lon-.2)+','+(d.lat-.12)+','+(+d.lon+.2)+','+(+d.lat+.12)+'&amp;marker='+d.lat+','+d.lon+'"></iframe>':'';
@@ -45,7 +46,7 @@ async function run(targets,self){
       if(isV4(t)||isV6(t)){parts[i]=card(await lookup(t));return}
       if(!/^[a-z0-9\u00a1-\uffff]([a-z0-9\u00a1-\uffff.-]*)\.[a-z0-9\u00a1-\uffff-]{2,}$/i.test(t))throw new Error('不是有效的 IP 或域名');
       const r=await resolve(t);
-      const res=await Promise.all(r.ips.map(ip=>lookup(ip).then(card,e=>'<div class="card err">'+esc(ip)+'：'+esc(e.message)+'</div>')));
+      const res=await Promise.all(r.ips.map(ip=>lookup(ip).then(x=>card(x,true),e=>'<div class="card err">'+esc(ip)+'：'+esc(e.message)+'</div>')));
       parts[i]='<div class="card dom">'+esc(t)+' <small>→ '+r.ips.length+' 个解析地址'+(r.cname.length?'，CNAME：'+esc(r.cname.join(' → ')):'')+'</small></div>'+res.join('');
     }catch(e){parts[i]='<div class="card err">'+esc(t||'我的 IP')+'：'+esc(e.message||e)+'</div>'}
     show();
